@@ -232,6 +232,130 @@ describe("ingress.mjs CLI", () => {
     expect(output).toContain(port.toString());
   });
 
+  it("uses INGRESS_PORT when --port is not passed", async () => {
+    const port = await getFreePort();
+    const child = spawn(
+      process.execPath,
+      [ingressScript, "--default", "http://localhost:3000"],
+      {
+        cwd: repoRoot,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, INGRESS_PORT: port.toString() },
+      },
+    );
+
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += chunk.toString();
+    });
+
+    await waitForPort(port, child);
+    await stopChild(child);
+
+    expect(output).toContain(port.toString());
+  });
+
+  it("gives --port precedence over INGRESS_PORT", async () => {
+    const flagPort = await getFreePort();
+    const envPort = await getFreePort();
+    const child = spawn(
+      process.execPath,
+      [
+        ingressScript,
+        "--port",
+        flagPort.toString(),
+        "--default",
+        "http://localhost:3000",
+      ],
+      {
+        cwd: repoRoot,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, INGRESS_PORT: envPort.toString() },
+      },
+    );
+
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += chunk.toString();
+    });
+
+    await waitForPort(flagPort, child);
+    await stopChild(child);
+
+    expect(output).toContain(flagPort.toString());
+    expect(output).not.toContain(envPort.toString());
+  });
+
+  it("treats --port 0 as ephemeral port 0", async () => {
+    const port = await getFreePort();
+    const child = spawn(
+      process.execPath,
+      [ingressScript, "--port", "0", "--default", "http://localhost:3000"],
+      {
+        cwd: repoRoot,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += chunk.toString();
+    });
+
+    await waitForPort(port, child);
+    await stopChild(child);
+
+    expect(output).toContain("0");
+  });
+
+  it("treats INGRESS_PORT=0 as ephemeral port 0", async () => {
+    const port = await getFreePort();
+    const child = spawn(
+      process.execPath,
+      [ingressScript, "--default", "http://localhost:3000"],
+      {
+        cwd: repoRoot,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, INGRESS_PORT: "0" },
+      },
+    );
+
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += chunk.toString();
+    });
+
+    await waitForPort(port, child);
+    await stopChild(child);
+
+    expect(output).toContain("0");
+  });
+
+  it("defaults to port 8000 when neither --port nor INGRESS_PORT is set", async () => {
+    const child = spawn(
+      process.execPath,
+      [ingressScript, "--default", "http://localhost:3000"],
+      {
+        cwd: repoRoot,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: {
+          ...process.env,
+          INGRESS_PORT: undefined,
+        },
+      },
+    );
+
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += chunk.toString();
+    });
+
+    await waitForPort(8000, child);
+    await stopChild(child);
+
+    expect(output).toContain("8000");
+  });
+
   it("parses --route arguments correctly", async () => {
     const port = await getFreePort();
     const child = spawn(
